@@ -13,7 +13,7 @@ matrix_tuwunel_enabled: true
 matrix_tuwunel_hostname: ''
 
 # renovate: datasource=docker depName=ghcr.io/matrix-construct/tuwunel
-matrix_tuwunel_version: v1.9.4
+matrix_tuwunel_version: v2.0.0
 
 matrix_tuwunel_container_image: "{{ matrix_tuwunel_container_image_registry_prefix }}matrix-construct/tuwunel:{{ matrix_tuwunel_container_image_tag }}"
 matrix_tuwunel_container_image_tag: "{{ matrix_tuwunel_version }}"
@@ -344,12 +344,6 @@ matrix_tuwunel_config_sentry_enabled: false
 matrix_tuwunel_config_sentry_endpoint: ''
 matrix_tuwunel_config_sentry_send_server_name: false
 matrix_tuwunel_config_sentry_traces_sample_rate: 0.15
-
-# Blurhashing for image previews
-matrix_tuwunel_config_blurhashing_enabled: true
-matrix_tuwunel_config_blurhashing_components_x: 4
-matrix_tuwunel_config_blurhashing_components_y: 3
-matrix_tuwunel_config_blurhashing_max_raw_size: 33554432
 
 # Native TLS (use only when reverse-proxying is not desired)
 matrix_tuwunel_config_tls_certs: ''

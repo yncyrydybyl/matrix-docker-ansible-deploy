@@ -228,7 +228,7 @@ matrix_bot_baibot_config_agents_static_definitions_groq_enabled: true
 matrix_bot_baibot_config_agents_static_definitions_groq_config_api_key: "YOUR_API_KEY_HERE"
 
 # Specify the text-generation agent you'd like to use
-matrix_bot_baibot_config_agents_static_definitions_groq_config_text_generation_model_id: "llama3-70b-8192"
+matrix_bot_baibot_config_agents_static_definitions_groq_config_text_generation_model_id: "openai/gpt-oss-120b"
 
 # The playbook defines a default prompt for all statically-defined agents.
 # You can adjust it in the `matrix_bot_baibot_config_agents_static_definitions_prompt` variable,
@@ -300,8 +300,8 @@ matrix_bot_baibot_config_agents_static_definitions_openai_config_api_key: "YOUR_
 # matrix_bot_baibot_config_agents_static_definitions_openai_config_text_generation_tools_web_search: true
 # matrix_bot_baibot_config_agents_static_definitions_openai_config_text_generation_tools_code_interpreter: true
 
-# Image generation and editing use GPT Image 2.5 Sunburst by default.
-# matrix_bot_baibot_config_agents_static_definitions_openai_config_image_generation_model_id: gpt-image-2.5-sunburst
+# Image generation and editing use GPT Image 2.6 Sunburst by default.
+# matrix_bot_baibot_config_agents_static_definitions_openai_config_image_generation_model_id: gpt-image-2.6-sunburst
 # Quality options: low, medium, high, xhigh, max, auto. null uses the model default.
 # matrix_bot_baibot_config_agents_static_definitions_openai_config_image_generation_quality: null
 ```

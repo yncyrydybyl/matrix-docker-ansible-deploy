@@ -19,12 +19,12 @@ repos:
     hooks:
       - id: codespell
         args: ["--skip=*.po,*.pot,i18n/"]
-  - repo: https://github.com/fsfe/reuse-tool  # https://reuse.software/dev/#pre-commit-hook
-    rev: v6.2.0
+  - repo: https://codeberg.org/fsfe/reuse-tool  # https://reuse.software/dev/#pre-commit-hook
+    rev: v6.3.0
     hooks:
       - id: reuse
   - repo: https://github.com/ansible/ansible-lint
-    rev: v26.10.1
+    rev: v26.11.0
     hooks:
       - id: ansible-lint
         files: '^roles/custom/'
@@ -39,6 +39,13 @@ repos:
         additional_dependencies: ['jinja2==3.1.6', 'pyyaml==6.0.3']
         files: '^(group_vars/(matrix_servers|jitsi_jvb_servers)|bin/check-group-vars-jinja\.py|\.pre-commit-config\.yaml)$'
         args: ['group_vars/matrix_servers', 'group_vars/jitsi_jvb_servers']
+        pass_filenames: false
+      - id: check-install-service-names
+        name: Check that custom roles' install tags have a matching service group
+        entry: bin/check-install-service-names.py
+        language: python
+        additional_dependencies: ['pyyaml==6.0.3']
+        files: '^(group_vars/matrix_servers|roles/custom/[^/]+/tasks/.+\.yml|bin/check-install-service-names\.py|\.pre-commit-config\.yaml)$'
         pass_filenames: false
       - id: check-examples-vars-migration-version
         name: Check examples/vars.yml migration version matches expected

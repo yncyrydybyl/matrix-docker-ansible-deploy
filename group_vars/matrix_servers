@@ -127,6 +127,8 @@ matrix_homeserver_container_extra_arguments_auto: |
     +
     (['--mount type=bind,src=' + matrix_appservice_double_puppet_config_path + '/registration.yaml,dst=/matrix-appservice-double-puppet-registration.yaml,ro'] if matrix_appservice_double_puppet_enabled else [])
     +
+    (['--mount type=bind,src=' + matrix_livekit_jwt_service_appservice_registration_path + ',dst=/matrix-livekit-jwt-service-registration.yaml,ro'] if matrix_livekit_jwt_service_appservice_enabled else [])
+    +
     (['--mount type=bind,src=' + matrix_bridge_appservice_irc_config_path + '/registration.yaml,dst=/matrix-appservice-irc-registration.yaml,ro'] if matrix_bridge_appservice_irc_enabled else [])
     +
     (['--mount type=bind,src=' + matrix_bridge_beeper_linkedin_config_path + '/registration.yaml,dst=/matrix-beeper-linkedin-registration.yaml,ro'] if matrix_bridge_beeper_linkedin_enabled else [])
@@ -193,6 +195,8 @@ matrix_homeserver_app_service_config_files_auto: |
     (['/matrix-bot-meowlnir-registration.yaml'] if matrix_bot_meowlnir_enabled else [])
     +
     (['/matrix-appservice-double-puppet-registration.yaml'] if matrix_appservice_double_puppet_enabled else [])
+    +
+    (['/matrix-livekit-jwt-service-registration.yaml'] if matrix_livekit_jwt_service_appservice_enabled else [])
     +
     (['/matrix-appservice-irc-registration.yaml'] if matrix_bridge_appservice_irc_enabled else [])
     +
@@ -266,6 +270,8 @@ matrix_homeserver_app_service_registration_changed: |
       ([matrix_bot_meowlnir_registration_result | default({})] if matrix_bot_meowlnir_enabled else [])
       +
       ([matrix_appservice_double_puppet_registration_result | default({})] if matrix_appservice_double_puppet_enabled else [])
+      +
+      ([matrix_livekit_jwt_service_appservice_registration_result | default({})] if matrix_livekit_jwt_service_appservice_enabled else [])
       +
       ([matrix_bridge_appservice_irc_registration_result | default({})] if matrix_bridge_appservice_irc_enabled else [])
       +
@@ -402,7 +408,7 @@ devture_systemd_service_manager_services_list_auto: |
       'name': (backup_borg_identifier + '.timer'),
       'priority': 5000,
       'restart_necessary': (backup_borg_restart_necessary | bool),
-      'groups': ['matrix', 'backup', 'borg'],
+      'groups': ['matrix', 'backup', 'borg', 'backup-borg'],
     }] if backup_borg_enabled else [])
     +
     ([{
@@ -563,7 +569,7 @@ devture_systemd_service_manager_services_list_auto: |
       'name': 'matrix-rustpush-bridge.service',
       'priority': 2000,
       'restart_necessary': (matrix_bridge_rustpush_restart_necessary | bool),
-      'groups': ['matrix', 'bridges', 'matrix-rustpush-bridge'],
+      'groups': ['matrix', 'bridges', 'matrix-rustpush-bridge', 'rustpush-bridge'],
     }] if matrix_bridge_rustpush_enabled else [])
     +
     ([{
@@ -661,7 +667,7 @@ devture_systemd_service_manager_services_list_auto: |
       'name': 'matrix-mautrix-wsproxy-syncproxy.service',
       'priority': 2000,
       'restart_necessary': (matrix_bridge_mautrix_wsproxy_syncproxy_restart_necessary | bool),
-      'groups': ['matrix', 'bridges', 'mautrix-wsproxy-syncproxy'],
+      'groups': ['matrix', 'bridges', 'mautrix-wsproxy', 'mautrix-wsproxy-syncproxy'],
     }] if matrix_bridge_mautrix_wsproxy_enabled else [])
     +
     ([{
@@ -689,7 +695,7 @@ devture_systemd_service_manager_services_list_auto: |
       'name': 'matrix-sms-bridge.service',
       'priority': 2000,
       'restart_necessary': (matrix_bridge_sms_restart_necessary | bool),
-      'groups': ['matrix', 'bridges', 'sms'],
+      'groups': ['matrix', 'bridges', 'sms', 'matrix-sms-bridge'],
     }] if matrix_bridge_sms_enabled else [])
     +
     ([{
@@ -976,14 +982,14 @@ devture_systemd_service_manager_services_list_auto: |
       'name': 'matrix-goofys.service',
       'priority': 800,
       'restart_necessary': (matrix_goofys_restart_necessary | bool),
-      'groups': ['matrix', 'goofys'],
+      'groups': ['matrix', 'synapse', 'goofys'],
     }] if (matrix_synapse_enabled and matrix_s3_media_store_enabled) else [])
     +
     ([{
       'name': 'matrix-synapse-s3-storage-provider-migrate.timer',
       'priority': 5000,
       'restart_necessary': (matrix_synapse_s3_storage_provider_restart_necessary | bool),
-      'groups': ['matrix'],
+      'groups': ['matrix', 'synapse'],
     }] if (matrix_synapse_enabled and matrix_synapse_ext_synapse_s3_storage_provider_enabled) else [])
     +
     ([{
@@ -1018,7 +1024,7 @@ devture_systemd_service_manager_services_list_auto: |
       'name': 'matrix-user-verification-service.service',
       'priority': 800,
       'restart_necessary': (matrix_user_verification_service_restart_necessary | bool),
-      'groups': ['matrix', 'matrix-user-verification-service'],
+      'groups': ['matrix', 'matrix-user-verification-service', 'user-verification-service'],
     }] if matrix_user_verification_service_enabled else [])
     +
     ([{
@@ -4821,6 +4827,8 @@ ntfy_container_labels_traefik_metrics_path_prefix: "{{ matrix_metrics_exposure_p
 ntfy_container_labels_traefik_metrics_middleware_basic_auth_enabled: "{{ matrix_metrics_exposure_http_basic_auth_enabled }}"
 ntfy_container_labels_traefik_metrics_middleware_basic_auth_users: "{{ matrix_metrics_exposure_http_basic_auth_users }}"
 
+ntfy_database_type: sqlite
+
 ntfy_visitor_request_limit_exempt_hosts_hostnames_auto: |
   {{
     [matrix_server_fqn_matrix]
@@ -5375,6 +5383,12 @@ matrix_synapse_experimental_features_msc4108_enabled: "{{ matrix_authentication_
 matrix_synapse_delayed_events_enabled: "{{ matrix_rtc_enabled }}"
 
 matrix_synapse_matrix_rtc_transports_livekit_url: "{{ matrix_livekit_jwt_service_public_url if matrix_livekit_jwt_service_enabled else '' }}"
+
+# The stable `m.livekit` transport needs the LiveKit JWT Service to run as an application service of Synapse.
+# The advertised SFU URL must match the one the service issues tokens for, or it rejects token requests.
+matrix_synapse_matrix_rtc_transports_livekit_sfu_url: "{{ matrix_livekit_jwt_service_environment_variable_livekit_url if matrix_livekit_jwt_service_appservice_enabled else '' }}"
+matrix_synapse_experimental_features_msc4502_enabled: "{{ matrix_livekit_jwt_service_appservice_enabled }}"
+matrix_synapse_experimental_features_msc4512_enabled: "{{ matrix_livekit_jwt_service_appservice_enabled }}"
 
 matrix_synapse_experimental_features_msc4354_enabled: "{{ matrix_rtc_enabled }}"
 
@@ -6523,7 +6537,6 @@ container_socket_proxy_identifier: matrix-container-socket-proxy
 
 container_socket_proxy_base_path: "{{ matrix_base_data_path }}/container-socket-proxy"
 
-container_socket_proxy_uid: "{{ matrix_user_uid }}"
 container_socket_proxy_gid: "{{ matrix_user_gid }}"
 
 # Traefik requires read access to the containers APIs to do its job
@@ -6885,6 +6898,13 @@ matrix_livekit_jwt_service_environment_variable_livekit_cs_api_url_overrides_map
 matrix_livekit_jwt_service_environment_variable_livekit_key: "{{ (matrix_homeserver_generic_secret_key + ':lk.key') | hash('sha512') | to_uuid }}"
 
 matrix_livekit_jwt_service_environment_variable_livekit_secret: "{{ (matrix_homeserver_generic_secret_key + ':lk.secret') | hash('sha512') | to_uuid }}"
+
+# Running as an application service serves the stable MatrixRTC LiveKit transport (`m.livekit`).
+# Only Synapse supports the homeserver side of this (MSC4502, MSC4512), so other homeservers keep using the legacy transport only.
+matrix_livekit_jwt_service_appservice_enabled: "{{ matrix_livekit_jwt_service_enabled and matrix_homeserver_implementation == 'synapse' }}"
+
+matrix_livekit_jwt_service_appservice_registration_as_token: "{{ (matrix_homeserver_generic_secret_key + ':lk.as.tok') | hash('sha512') | to_uuid }}"
+matrix_livekit_jwt_service_appservice_registration_hs_token: "{{ (matrix_homeserver_generic_secret_key + ':lk.hs.tok') | hash('sha512') | to_uuid }}"
 
 ########################################################################
 #                                                                      #
