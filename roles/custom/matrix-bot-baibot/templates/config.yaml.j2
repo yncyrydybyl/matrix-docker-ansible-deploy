@@ -56,6 +56,9 @@ room:
   # Whether the bot should send an introduction message after joining a room.
   post_join_self_introduction_enabled: {{ matrix_bot_baibot_config_room_post_join_self_introduction_enabled | to_json }}
 
+  # Seconds subtracted from processed event timestamps when updating the catch-up marker for all rooms.
+  catch_up_tolerance_seconds: {{ matrix_bot_baibot_config_room_catch_up_tolerance_seconds | int | to_json }}
+
 access:
   # Space-separated list of MXID patterns which specify who is an admin.
   admin_patterns: {{ matrix_bot_baibot_config_access_admin_patterns | to_json }}
@@ -91,9 +94,9 @@ initial_global_config:
     speech_to_text: {{ matrix_bot_baibot_config_initial_global_config_handler_speech_to_text | to_json }}
     image_generation: {{ matrix_bot_baibot_config_initial_global_config_handler_image_generation | to_json }}
 
-  # Space-separated list of MXID patterns which specify who can use the bot.
-  # By default, we let anyone on the homeserver use the bot.
-  user_patterns: {{ matrix_bot_baibot_config_initial_global_config_user_patterns | to_json}}
+  # Global access rules created on the first run.
+  # Later, access is managed with access rules in chat (see `!bai access`).
+  access_rules: {{ matrix_bot_baibot_config_initial_global_config_access_rules | to_json }}
 
 # Controls logging.
 #

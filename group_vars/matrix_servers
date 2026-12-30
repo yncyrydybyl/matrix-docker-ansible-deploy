@@ -127,7 +127,7 @@ matrix_homeserver_container_extra_arguments_auto: |
     +
     (['--mount type=bind,src=' + matrix_appservice_double_puppet_config_path + '/registration.yaml,dst=/matrix-appservice-double-puppet-registration.yaml,ro'] if matrix_appservice_double_puppet_enabled else [])
     +
-    (['--mount type=bind,src=' + matrix_livekit_jwt_service_appservice_registration_path + ',dst=/matrix-livekit-jwt-service-registration.yaml,ro'] if matrix_livekit_jwt_service_appservice_enabled else [])
+    (['--mount type=bind,src=' + matrix_livekit_jwt_service_appservice_registration_path + ',dst=/matrix-livekit-jwt-service-registration.yaml,ro'] if (matrix_livekit_jwt_service_enabled and matrix_synapse_enabled) else [])
     +
     (['--mount type=bind,src=' + matrix_bridge_appservice_irc_config_path + '/registration.yaml,dst=/matrix-appservice-irc-registration.yaml,ro'] if matrix_bridge_appservice_irc_enabled else [])
     +
@@ -196,7 +196,7 @@ matrix_homeserver_app_service_config_files_auto: |
     +
     (['/matrix-appservice-double-puppet-registration.yaml'] if matrix_appservice_double_puppet_enabled else [])
     +
-    (['/matrix-livekit-jwt-service-registration.yaml'] if matrix_livekit_jwt_service_appservice_enabled else [])
+    (['/matrix-livekit-jwt-service-registration.yaml'] if (matrix_livekit_jwt_service_enabled and matrix_synapse_enabled) else [])
     +
     (['/matrix-appservice-irc-registration.yaml'] if matrix_bridge_appservice_irc_enabled else [])
     +
@@ -271,7 +271,7 @@ matrix_homeserver_app_service_registration_changed: |
       +
       ([matrix_appservice_double_puppet_registration_result | default({})] if matrix_appservice_double_puppet_enabled else [])
       +
-      ([matrix_livekit_jwt_service_appservice_registration_result | default({})] if matrix_livekit_jwt_service_appservice_enabled else [])
+      ([matrix_livekit_jwt_service_appservice_registration_result | default({})] if (matrix_livekit_jwt_service_enabled and matrix_synapse_enabled) else [])
       +
       ([matrix_bridge_appservice_irc_registration_result | default({})] if matrix_bridge_appservice_irc_enabled else [])
       +
@@ -774,7 +774,10 @@ devture_systemd_service_manager_services_list_auto: |
       'restart_necessary': (
         (matrix_conduit_restart_necessary | bool) if matrix_homeserver_implementation == 'conduit'
         else (matrix_continuwuity_restart_necessary | bool) if matrix_homeserver_implementation == 'continuwuity'
-        else (matrix_tuwunel_restart_necessary | bool) if matrix_homeserver_implementation == 'tuwunel'
+        else (
+          (matrix_tuwunel_restart_necessary | bool)
+          or (matrix_tuwunel_livekit_appservice_registration_path != '' and matrix_livekit_jwt_service_appservice_registration_result.changed | default(false))
+        ) if matrix_homeserver_implementation == 'tuwunel'
         else (matrix_dendrite_restart_necessary | bool) if matrix_homeserver_implementation == 'dendrite'
         else ((matrix_synapse_restart_necessary | bool) or (matrix_homeserver_app_service_registration_changed | bool)) if matrix_homeserver_implementation == 'synapse'
         else true
@@ -790,11 +793,11 @@ devture_systemd_service_manager_services_list_auto: |
     }] if matrix_corporal_enabled else [])
     +
     ([{
-      'name': 'matrix-matrixto.service',
+      'name': (matrixto_identifier + '.service'),
       'priority': 4000,
-      'restart_necessary': (matrix_matrixto_restart_necessary | bool),
+      'restart_necessary': (matrixto_restart_necessary | bool),
       'groups': ['matrix', 'matrixto'],
-    }] if matrix_matrixto_enabled else [])
+    }] if matrixto_enabled else [])
     +
     ([{
       'name': 'matrix-rageshake.service',
@@ -1853,6 +1856,7 @@ matrix_bridge_mautrix_discord_bridge_login_shared_secret_map_auto: |-
 matrix_bridge_mautrix_discord_database_engine: "{{ 'postgres' if postgres_enabled else 'sqlite' }}"
 matrix_bridge_mautrix_discord_database_hostname: "{{ postgres_connection_hostname if postgres_enabled else '' }}"
 matrix_bridge_mautrix_discord_database_password: "{{ (matrix_homeserver_generic_secret_key + ':maudiscord.db') | hash('sha512') | to_uuid }}"
+matrix_bridge_mautrix_discord_direct_media_server_key: "ed25519 a_dm {{ ((matrix_homeserver_generic_secret_key + ':mau.discord.dmed') | hash('sha512'))[:32] | b64encode | regex_replace('=+$', '') }}"
 
 ######################################################################
 #
@@ -1922,6 +1926,7 @@ matrix_bridge_mautrix_slack_database_password: "{{ (matrix_homeserver_generic_se
 
 matrix_bridge_mautrix_slack_provisioning_shared_secret: "{{ (matrix_homeserver_generic_secret_key + ':mau.slack.prov') | hash('sha512') | to_uuid }}"
 matrix_bridge_mautrix_slack_public_media_signing_key: "{{ (matrix_homeserver_generic_secret_key + ':mau.slack.pmed') | hash('sha512') | to_uuid }}"
+matrix_bridge_mautrix_slack_direct_media_server_key: "ed25519 a_dm {{ ((matrix_homeserver_generic_secret_key + ':mau.slack.dmed') | hash('sha512'))[:32] | b64encode | regex_replace('=+$', '') }}"
 
 matrix_bridge_mautrix_slack_scheme: "{{ 'https' if matrix_playbook_ssl_enabled else 'http' }}"
 matrix_bridge_mautrix_slack_exposure_enabled: "{{ matrix_bridges_exposure_enabled }}"
@@ -2078,6 +2083,7 @@ matrix_bridge_mautrix_signal_database_password: "{{ (matrix_homeserver_generic_s
 
 matrix_bridge_mautrix_signal_provisioning_shared_secret: "{{ (matrix_homeserver_generic_secret_key + ':mau.signal.prov') | hash('sha512') | to_uuid }}"
 matrix_bridge_mautrix_signal_public_media_signing_key: "{{ (matrix_homeserver_generic_secret_key + ':mau.signal.pmed') | hash('sha512') | to_uuid }}"
+matrix_bridge_mautrix_signal_direct_media_server_key: "ed25519 a_dm {{ ((matrix_homeserver_generic_secret_key + ':mau.signal.dmed') | hash('sha512'))[:32] | b64encode | regex_replace('=+$', '') }}"
 
 ######################################################################
 #
@@ -2130,6 +2136,7 @@ matrix_bridge_mautrix_meta_messenger_homeserver_address: "{{ matrix_addons_homes
 
 matrix_bridge_mautrix_meta_messenger_homeserver_token: "{{ (matrix_homeserver_generic_secret_key + ':mau.meta.fb.hs') | hash('sha512') | to_uuid }}"
 matrix_bridge_mautrix_meta_messenger_provisioning_shared_secret: "{{ (matrix_homeserver_generic_secret_key + ':mau.meta.fb.prov') | hash('sha512') | to_uuid }}"
+matrix_bridge_mautrix_meta_messenger_direct_media_server_key: "ed25519 a_dm {{ ((matrix_homeserver_generic_secret_key + ':mau.meta.messenger.dmed') | hash('sha512'))[:32] | b64encode | regex_replace('=+$', '') }}"
 
 matrix_bridge_mautrix_meta_messenger_homeserver_async_media: "{{ matrix_homeserver_implementation in ['synapse'] }}"
 
@@ -2205,6 +2212,7 @@ matrix_bridge_mautrix_meta_instagram_homeserver_address: "{{ matrix_addons_homes
 
 matrix_bridge_mautrix_meta_instagram_homeserver_token: "{{ (matrix_homeserver_generic_secret_key + ':mau.meta.ig.hs') | hash('sha512') | to_uuid }}"
 matrix_bridge_mautrix_meta_instagram_provisioning_shared_secret: "{{ (matrix_homeserver_generic_secret_key + ':mau.meta.ig.prov') | hash('sha512') | to_uuid }}"
+matrix_bridge_mautrix_meta_instagram_direct_media_server_key: "ed25519 a_dm {{ ((matrix_homeserver_generic_secret_key + ':mau.meta.instagram.dmed') | hash('sha512'))[:32] | b64encode | regex_replace('=+$', '') }}"
 
 matrix_bridge_mautrix_meta_instagram_homeserver_async_media: "{{ matrix_homeserver_implementation in ['synapse'] }}"
 
@@ -2282,6 +2290,7 @@ matrix_bridge_mautrix_telegram_homeserver_token: "{{ (matrix_homeserver_generic_
 matrix_bridge_mautrix_telegram_homeserver_async_media: "{{ matrix_homeserver_implementation in ['synapse'] }}"
 
 matrix_bridge_mautrix_telegram_provisioning_shared_secret: "{{ (matrix_homeserver_generic_secret_key + ':mau.telegram.prov') | hash('sha512') | to_uuid }}"
+matrix_bridge_mautrix_telegram_direct_media_server_key: "ed25519 a_dm {{ ((matrix_homeserver_generic_secret_key + ':mau.telegram.dmed') | hash('sha512'))[:32] | b64encode | regex_replace('=+$', '') }}"
 
 matrix_bridge_mautrix_telegram_double_puppet_secrets_auto: |-
   {{
@@ -2354,6 +2363,7 @@ matrix_bridge_mautrix_twitter_homeserver_token: "{{ (matrix_homeserver_generic_s
 matrix_bridge_mautrix_twitter_homeserver_async_media: "{{ matrix_homeserver_implementation in ['synapse'] }}"
 
 matrix_bridge_mautrix_twitter_provisioning_shared_secret: "{{ (matrix_homeserver_generic_secret_key + ':mau.twit.prov') | hash('sha512') | to_uuid }}"
+matrix_bridge_mautrix_twitter_direct_media_server_key: "ed25519 a_dm {{ ((matrix_homeserver_generic_secret_key + ':mau.twitter.dmed') | hash('sha512'))[:32] | b64encode | regex_replace('=+$', '') }}"
 
 matrix_bridge_mautrix_twitter_double_puppet_secrets_auto: |-
   {{
@@ -2494,6 +2504,7 @@ matrix_bridge_mautrix_gvoice_homeserver_address: "{{ matrix_addons_homeserver_cl
 matrix_bridge_mautrix_gvoice_homeserver_token: "{{ (matrix_homeserver_generic_secret_key + ':gvoice.hs.token') | hash('sha512') | to_uuid }}"
 
 matrix_bridge_mautrix_gvoice_provisioning_shared_secret: "{{ (matrix_homeserver_generic_secret_key + ':gvoice.prov') | hash('sha512') | to_uuid }}"
+matrix_bridge_mautrix_gvoice_direct_media_server_key: "ed25519 a_dm {{ ((matrix_homeserver_generic_secret_key + ':mau.gvoice.dmed') | hash('sha512'))[:32] | b64encode | regex_replace('=+$', '') }}"
 
 matrix_bridge_mautrix_gvoice_homeserver_async_media: "{{ matrix_homeserver_implementation in ['synapse'] }}"
 
@@ -2566,6 +2577,7 @@ matrix_bridge_mautrix_linkedin_homeserver_address: "{{ matrix_addons_homeserver_
 matrix_bridge_mautrix_linkedin_homeserver_token: "{{ (matrix_homeserver_generic_secret_key + ':linkedin.hs.token') | hash('sha512') | to_uuid }}"
 
 matrix_bridge_mautrix_linkedin_provisioning_shared_secret: "{{ (matrix_homeserver_generic_secret_key + ':linkedin.prov') | hash('sha512') | to_uuid }}"
+matrix_bridge_mautrix_linkedin_direct_media_server_key: "ed25519 a_dm {{ ((matrix_homeserver_generic_secret_key + ':mau.linkedin.dmed') | hash('sha512'))[:32] | b64encode | regex_replace('=+$', '') }}"
 
 matrix_bridge_mautrix_linkedin_homeserver_async_media: "{{ matrix_homeserver_implementation in ['synapse'] }}"
 
@@ -2745,6 +2757,7 @@ matrix_bridge_mautrix_whatsapp_appservice_token: "{{ (matrix_homeserver_generic_
 matrix_bridge_mautrix_whatsapp_homeserver_address: "{{ matrix_addons_homeserver_client_api_url }}"
 matrix_bridge_mautrix_whatsapp_homeserver_token: "{{ (matrix_homeserver_generic_secret_key + ':wa.hs.token') | hash('sha512') | to_uuid }}"
 matrix_bridge_mautrix_whatsapp_provisioning_shared_secret: "{{ (matrix_homeserver_generic_secret_key + ':wa.prov') | hash('sha512') | to_uuid }}"
+matrix_bridge_mautrix_whatsapp_direct_media_server_key: "ed25519 a_dm {{ ((matrix_homeserver_generic_secret_key + ':mau.whatsapp.dmed') | hash('sha512'))[:32] | b64encode | regex_replace('=+$', '') }}"
 
 matrix_bridge_mautrix_whatsapp_homeserver_async_media: "{{ matrix_homeserver_implementation in ['synapse'] }}"
 
@@ -3311,8 +3324,6 @@ matrix_bot_maubot_container_labels_traefik_docker_network: "{{ matrix_playbook_r
 matrix_bot_maubot_container_labels_traefik_entrypoints: "{{ traefik_entrypoint_primary }}"
 matrix_bot_maubot_container_labels_traefik_tls_certResolver: "{{ traefik_certResolver_primary }}"
 
-matrix_bot_maubot_container_labels_management_hostname: "{{ matrix_server_fqn_matrix }}"
-
 # Postgres is the default, except if not using internal Postgres server
 matrix_bot_maubot_database_engine: "{{ 'postgres' if postgres_enabled else 'sqlite' }}"
 matrix_bot_maubot_database_hostname: "{{ postgres_connection_hostname if postgres_enabled else '' }}"
@@ -3767,6 +3778,7 @@ backup_borg_gid: "{{ matrix_user_gid }}"
 backup_borg_container_image_registry_prefix_upstream: "{{ matrix_container_global_registry_prefix_override if matrix_container_global_registry_prefix_override else backup_borg_container_image_registry_prefix_upstream_default }}"
 
 backup_borg_container_network: "{{ postgres_container_network if postgres_enabled else backup_borg_identifier }}"
+backup_borg_container_network_deletion_enabled: "{{ backup_borg_container_network != postgres_container_network }}"
 
 backup_borg_postgresql_version_detection_postgres_role_name: "{{ 'galaxy/postgres' if postgres_enabled else '' }}"
 
@@ -3927,34 +3939,33 @@ matrix_corporal_matrix_registration_shared_secret: "{{ matrix_synapse_registrati
 
 ######################################################################
 #
-# matrix-matrixto
+# matrixto
 #
 ######################################################################
 
 # We don't enable matrixto by default.
-matrix_matrixto_enabled: false
+matrixto_enabled: false
 
-matrix_matrixto_base_path: "{{ matrix_base_data_path }}/matrixto"
+matrixto_identifier: matrix-matrixto
 
-# The container image is not provided at https://github.com/matrix-org/matrix.to
-matrix_matrixto_container_image_self_build: true
+matrixto_base_path: "{{ matrix_base_data_path }}/matrixto"
 
-matrix_matrixto_hostname: "{{ matrix_server_fqn_matrixto }}"
+matrixto_hostname: "{{ matrix_server_fqn_matrixto }}"
 
-matrix_matrixto_container_network: matrix-matrixto
+matrixto_container_network: matrixto
 
-matrix_matrixto_container_additional_networks: "{{ [matrix_playbook_reverse_proxyable_services_additional_network] if matrix_playbook_reverse_proxyable_services_additional_network else [] }}"
+matrixto_container_additional_networks_auto: "{{ [matrix_playbook_reverse_proxyable_services_additional_network] if matrix_playbook_reverse_proxyable_services_additional_network else [] }}"
 
-matrix_matrixto_container_http_host_bind_port: "{{ (matrix_playbook_service_host_bind_interface_prefix ~ '5000') if matrix_playbook_service_host_bind_interface_prefix else '' }}"
+matrixto_container_http_host_bind_port: "{{ (matrix_playbook_service_host_bind_interface_prefix ~ '5000') if matrix_playbook_service_host_bind_interface_prefix else '' }}"
 
-matrix_matrixto_container_labels_traefik_enabled: "{{ matrix_playbook_traefik_labels_enabled }}"
-matrix_matrixto_container_labels_traefik_docker_network: "{{ matrix_playbook_reverse_proxyable_services_additional_network }}"
-matrix_matrixto_container_labels_traefik_entrypoints: "{{ traefik_entrypoint_primary }}"
-matrix_matrixto_container_labels_traefik_tls_certResolver: "{{ traefik_certResolver_primary }}"
+matrixto_container_labels_traefik_enabled: "{{ matrix_playbook_traefik_labels_enabled }}"
+matrixto_container_labels_traefik_docker_network: "{{ matrix_playbook_reverse_proxyable_services_additional_network }}"
+matrixto_container_labels_traefik_entrypoints: "{{ traefik_entrypoint_primary }}"
+matrixto_container_labels_traefik_tls_certResolver: "{{ traefik_certResolver_primary }}"
 
 ######################################################################
 #
-# /matrix-matrixto
+# /matrixto
 #
 ######################################################################
 
@@ -4726,6 +4737,7 @@ postgres_backup_systemd_required_services_list_auto: |
 postgres_backup_container_image_registry_prefix_upstream: "{{ matrix_container_global_registry_prefix_override if matrix_container_global_registry_prefix_override else postgres_backup_container_image_registry_prefix_upstream_default }}"
 
 postgres_backup_container_network: "{{ (postgres_container_network if (postgres_enabled and postgres_backup_connection_hostname == postgres_connection_hostname) else postgres_backup_identifier) }}"
+postgres_backup_container_network_deletion_enabled: "{{ postgres_backup_container_network != postgres_container_network }}"
 
 postgres_backup_container_additional_networks_auto: |-
   {{
@@ -4740,7 +4752,7 @@ postgres_backup_connection_port: "{{ postgres_connection_port if postgres_enable
 postgres_backup_connection_username: "{{ postgres_connection_username if postgres_enabled else '' }}"
 postgres_backup_connection_password: "{{ postgres_connection_password if postgres_enabled else '' }}"
 
-postgres_backup_postgres_data_path: "{{ postgres_data_path if postgres_enabled else '' }}"
+postgres_backup_postgres_data_path: "{{ postgres_data_path if (postgres_enabled and postgres_backup_connection_hostname == postgres_connection_hostname) else '' }}"
 postgres_backup_postgres_role_include_name: galaxy/postgres
 
 postgres_backup_databases_auto: "{{ postgres_managed_databases | map(attribute='name') if postgres_enabled else [] }}"
@@ -4856,7 +4868,7 @@ valkey_gid: "{{ matrix_user_gid }}"
 
 valkey_base_path: "{{ matrix_base_data_path }}/valkey"
 
-valkey_arch: "{{ matrix_architecture }}"
+valkey_architecture: "{{ matrix_architecture }}"
 
 valkey_container_image_registry_prefix_upstream: "{{ matrix_container_global_registry_prefix_override if matrix_container_global_registry_prefix_override else valkey_container_image_registry_prefix_upstream_default }}"
 
@@ -4915,7 +4927,6 @@ matrix_client_element_enable_presence_by_hs_url: |-
 matrix_client_element_jitsi_preferred_domain: "{{ matrix_server_fqn_jitsi if jitsi_enabled else '' }}"
 
 matrix_client_element_features_feature_video_rooms: "{{ matrix_rtc_enabled }}"
-matrix_client_element_features_feature_group_calls: "{{ matrix_rtc_enabled }}"
 matrix_client_element_features_feature_element_call_video_rooms: "{{ matrix_rtc_enabled }}"
 matrix_client_element_features_feature_oidc_native_flow: "{{ matrix_authentication_service_enabled }}"
 
@@ -4989,8 +5000,8 @@ hydrogen_container_labels_traefik_docker_network: "{{ matrix_playbook_reverse_pr
 hydrogen_container_labels_traefik_entrypoints: "{{ traefik_entrypoint_primary }}"
 hydrogen_container_labels_traefik_tls_certResolver: "{{ traefik_certResolver_primary }}"
 
-hydrogen_container_labels_traefik_compression_middleware_enabled: "{{ matrix_playbook_reverse_proxy_traefik_middleware_compression_enabled }}"
-hydrogen_container_labels_traefik_compression_middleware_name: "{{ matrix_playbook_reverse_proxy_traefik_middleware_compression_name if matrix_playbook_reverse_proxy_traefik_middleware_compression_enabled else '' }}"
+hydrogen_container_labels_traefik_middleware_compression_enabled: "{{ matrix_playbook_reverse_proxy_traefik_middleware_compression_enabled }}"
+hydrogen_container_labels_traefik_middleware_compression_name: "{{ matrix_playbook_reverse_proxy_traefik_middleware_compression_name if matrix_playbook_reverse_proxy_traefik_middleware_compression_enabled else '' }}"
 
 hydrogen_scheme: "{{ 'https' if matrix_playbook_ssl_enabled else 'http' }}"
 
@@ -5024,8 +5035,6 @@ cinny_gid: "{{ matrix_user_gid }}"
 cinny_container_image_registry_prefix: "{{ 'localhost/' if cinny_container_image_self_build else cinny_container_image_registry_prefix_upstream }}"
 cinny_container_image_registry_prefix_upstream: "{{ matrix_container_global_registry_prefix_override if matrix_container_global_registry_prefix_override else cinny_container_image_registry_prefix_upstream_default }}"
 
-cinny_container_image_self_build: "{{ matrix_architecture not in ['arm64', 'amd64'] }}"
-
 cinny_container_http_host_bind_port: "{{ (matrix_playbook_service_host_bind_interface_prefix ~ '8080') if matrix_playbook_service_host_bind_interface_prefix else '' }}"
 
 cinny_container_network: "{{ matrix_addons_container_network }}"
@@ -5037,8 +5046,8 @@ cinny_container_labels_traefik_docker_network: "{{ matrix_playbook_reverse_proxy
 cinny_container_labels_traefik_entrypoints: "{{ traefik_entrypoint_primary }}"
 cinny_container_labels_traefik_tls_certResolver: "{{ traefik_certResolver_primary }}"
 
-cinny_container_labels_traefik_compression_middleware_enabled: "{{ matrix_playbook_reverse_proxy_traefik_middleware_compression_enabled }}"
-cinny_container_labels_traefik_compression_middleware_name: "{{ matrix_playbook_reverse_proxy_traefik_middleware_compression_name if matrix_playbook_reverse_proxy_traefik_middleware_compression_enabled else '' }}"
+cinny_container_labels_traefik_middleware_compression_enabled: "{{ matrix_playbook_reverse_proxy_traefik_middleware_compression_enabled }}"
+cinny_container_labels_traefik_middleware_compression_name: "{{ matrix_playbook_reverse_proxy_traefik_middleware_compression_name if matrix_playbook_reverse_proxy_traefik_middleware_compression_enabled else '' }}"
 
 cinny_scheme: "{{ 'https' if matrix_playbook_ssl_enabled else 'http' }}"
 
@@ -5384,11 +5393,12 @@ matrix_synapse_delayed_events_enabled: "{{ matrix_rtc_enabled }}"
 
 matrix_synapse_matrix_rtc_transports_livekit_url: "{{ matrix_livekit_jwt_service_public_url if matrix_livekit_jwt_service_enabled else '' }}"
 
-# The stable `m.livekit` transport needs the LiveKit JWT Service to run as an application service of Synapse.
+# LiveKit JWT Service runs as an application service of Synapse, which provides the stable `m.livekit` transport.
 # The advertised SFU URL must match the one the service issues tokens for, or it rejects token requests.
-matrix_synapse_matrix_rtc_transports_livekit_sfu_url: "{{ matrix_livekit_jwt_service_environment_variable_livekit_url if matrix_livekit_jwt_service_appservice_enabled else '' }}"
-matrix_synapse_experimental_features_msc4502_enabled: "{{ matrix_livekit_jwt_service_appservice_enabled }}"
-matrix_synapse_experimental_features_msc4512_enabled: "{{ matrix_livekit_jwt_service_appservice_enabled }}"
+matrix_synapse_matrix_rtc_transports_livekit_sfu_url: "{{ matrix_livekit_jwt_service_environment_variable_livekit_url if matrix_livekit_jwt_service_enabled else '' }}"
+matrix_synapse_matrix_rtc_advertise_msc4195_stable: "{{ matrix_livekit_jwt_service_enabled }}"
+matrix_synapse_experimental_features_msc4502_enabled: "{{ matrix_livekit_jwt_service_enabled }}"
+matrix_synapse_experimental_features_msc4512_enabled: "{{ matrix_livekit_jwt_service_enabled }}"
 
 matrix_synapse_experimental_features_msc4354_enabled: "{{ matrix_rtc_enabled }}"
 
@@ -6311,6 +6321,10 @@ matrix_tuwunel_container_labels_internal_client_api_traefik_entrypoints: "{{ mat
 matrix_tuwunel_container_labels_internal_tuwunel_api_traefik_entrypoints: "{{ matrix_playbook_internal_matrix_client_api_traefik_entrypoint_name }}"
 
 matrix_tuwunel_config_well_known_livekit_url: "{{ matrix_livekit_jwt_service_public_url if matrix_livekit_jwt_service_enabled else '' }}"
+matrix_tuwunel_livekit_appservice_registration_path: "{{ matrix_livekit_jwt_service_appservice_registration_path if matrix_livekit_jwt_service_enabled else '' }}"
+
+# New clients request tokens via the homeserver. Tuwunel appends the legacy standalone transport for older clients.
+matrix_tuwunel_config_well_known_livekit_sfu_url: "{{ matrix_livekit_jwt_service_environment_variable_livekit_url if matrix_livekit_jwt_service_enabled else '' }}"
 
 matrix_tuwunel_config_turn_uris: "{{ coturn_turn_uris if coturn_enabled else [] }}"
 matrix_tuwunel_config_turn_secret: "{{ coturn_turn_static_auth_secret if (coturn_enabled and coturn_authentication_method == 'auth-secret') else '' }}"
@@ -6798,9 +6812,7 @@ livekit_server_config_keys_auto: |-
     )
   }}
 
-# Only users on trusted homeservers may publish media or trigger room creation on this SFU.
-# Other federated users subscribe here and publish on their own SFU.
-# See `matrix_livekit_jwt_service_environment_variable_livekit_full_access_homeservers`.
+# Only LiveKit JWT Service creates rooms on this SFU.
 #
 # Ref:
 # - https://github.com/element-hq/lk-jwt-service/releases/tag/v0.3.0
@@ -6878,6 +6890,8 @@ matrix_livekit_jwt_service_container_additional_networks_auto: |
   {{
     ([] if matrix_addons_homeserver_container_network == '' else [matrix_addons_homeserver_container_network])
     +
+    ([matrix_tuwunel_container_network] if matrix_tuwunel_enabled and matrix_livekit_jwt_service_enabled else [])
+    +
     ([matrix_playbook_reverse_proxyable_services_additional_network] if (matrix_livekit_jwt_service_container_labels_traefik_enabled and matrix_playbook_reverse_proxyable_services_additional_network) else [])
   }}
 
@@ -6898,10 +6912,6 @@ matrix_livekit_jwt_service_environment_variable_livekit_cs_api_url_overrides_map
 matrix_livekit_jwt_service_environment_variable_livekit_key: "{{ (matrix_homeserver_generic_secret_key + ':lk.key') | hash('sha512') | to_uuid }}"
 
 matrix_livekit_jwt_service_environment_variable_livekit_secret: "{{ (matrix_homeserver_generic_secret_key + ':lk.secret') | hash('sha512') | to_uuid }}"
-
-# Running as an application service serves the stable MatrixRTC LiveKit transport (`m.livekit`).
-# Only Synapse supports the homeserver side of this (MSC4502, MSC4512), so other homeservers keep using the legacy transport only.
-matrix_livekit_jwt_service_appservice_enabled: "{{ matrix_livekit_jwt_service_enabled and matrix_homeserver_implementation == 'synapse' }}"
 
 matrix_livekit_jwt_service_appservice_registration_as_token: "{{ (matrix_homeserver_generic_secret_key + ':lk.as.tok') | hash('sha512') | to_uuid }}"
 matrix_livekit_jwt_service_appservice_registration_hs_token: "{{ (matrix_homeserver_generic_secret_key + ':lk.hs.tok') | hash('sha512') | to_uuid }}"

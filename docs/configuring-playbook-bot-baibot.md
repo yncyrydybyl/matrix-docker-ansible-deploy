@@ -100,7 +100,7 @@ As mentioned above, **this may not be enough**. Continue with the configuration 
 
 This is an addition to the [base configuration](#base-configuration).
 
-To specify who is considered a bot [👮‍♂️ Administrator](https://github.com/etkecc/baibot/blob/main/docs/access.md#administrators), you either need to specify `matrix_bot_baibot_config_access_admin_patterns` or `matrix_admin`. The latter is a single variable which affects all bridges and bots.
+To specify who is considered a bot [👮‍♂️ Administrator](https://github.com/etkecc/baibot/blob/main/docs/access.md#️-administrators), you either need to specify `matrix_bot_baibot_config_access_admin_patterns` or `matrix_admin`. The latter is a single variable which affects all bridges and bots.
 
 If `matrix_admin` is already configured in your `vars.yml` configuration, you can skip this section.
 
@@ -120,29 +120,36 @@ If `matrix_admin` is already configured in your `vars.yml` configuration, you ca
 
 ### 👥 Initial users configuration
 
-By default, **all users on your homeserver are considered allowed users**. If that's OK, you can skip this section.
+By default, **all users on your homeserver can use the bot** and invite it into rooms, and can manage the configuration of rooms where their power level is at least 50. If that's OK, you can skip this section.
 
 This is an addition to the [base configuration](#base-configuration).
 
-To specify who is considered a bot [👥 User](https://github.com/etkecc/baibot/blob/main/docs/access.md#user), you may:
+On its first run, the bot creates [🌱 initial access rules](https://github.com/etkecc/baibot/blob/main/docs/access.md#-initial-rules) from `matrix_bot_baibot_config_initial_global_config_access_rules`, which combines:
 
-- define an **initial** value for `matrix_bot_baibot_config_initial_global_config_user_patterns` Ansible variable, as shown below
-- configure the list at runtime via the bot's `!bai access set-users SPACE_SEPARATED_PATTERNS` command
+- `matrix_bot_baibot_config_initial_global_config_access_rules_default`: the default rules described above
+- `matrix_bot_baibot_config_initial_global_config_access_rules_custom`: your own additional rules (empty by default)
 
-Configuring `matrix_bot_baibot_config_initial_global_config_user_patterns` is optional, but it can be useful to pre-configure the bot with a list of users who should have access to the bot's features.
+Each rule has an `effect` (`allow` or `deny`), a list of [🔑 permissions](https://github.com/etkecc/baibot/blob/main/docs/access.md#-permissions), a list of `users` (MXID patterns) and an optional `min_power_level`.
 
-**Note**: Once initially configured, the allowed users list **cannot be managed via Ansible anymore**. It can only be managed subsequently via bot commands.
+**Note**: This only seeds the rules on the first run. Afterwards, access **cannot be managed via Ansible anymore**. It is managed with [📜 access rules](https://github.com/etkecc/baibot/blob/main/docs/access.md#-rules) via bot commands (see `!bai access help`).
 
-**If necessary**, add the following configuration to your `vars.yml` file:
+**If necessary**, add configuration like this to your `vars.yml` file:
 
 ```yaml
-# Uncomment and adjust the bot users if necessary:
-#
-# Subsequent changes to `matrix_bot_baibot_config_initial_global_config_user_patterns` do not affect the bot's behavior.
-# Once initially configured, the allowed users list is managed via bot commands, not via Ansible.
-#
-# matrix_bot_baibot_config_initial_global_config_user_patterns:
-#   - "@*:{{ matrix_bot_baibot_config_homeserver_server_name }}"
+# Subsequent changes to these variables do not affect the bot's behavior.
+# After the first run, access is managed with access rules via bot commands, not via Ansible.
+
+# Example: replace the default rules, so that only some users can use the bot and invite it into rooms.
+matrix_bot_baibot_config_initial_global_config_access_rules_default:
+  - effect: allow
+    permissions: [use, invite]
+    users: ["@alice:{{ matrix_domain }}", "@bob:{{ matrix_domain }}"]
+
+# Example: in addition to the default rules, let bridged contacts have voice messages transcribed.
+matrix_bot_baibot_config_initial_global_config_access_rules_custom:
+  - effect: allow
+    permissions: [speech-to-text]
+    users: ["@*:bridge.example.com"]
 ```
 
 ### 🤖 Configuring agents via Ansible
@@ -158,6 +165,8 @@ Besides the presets, the Ansible role also includes support for configuring addi
 Agents defined statically and those created dynamically (via chat) are named differently, so **conflict cannot arise**.
 
 Depending on your propensity for [GitOps](https://en.wikipedia.org/wiki/DevOps#GitOps), you may prefer to define agents statically via Ansible, or you may wish to do it dynamically via chat.
+
+The presets let models use baibot's bot tools, like reading the room's recent messages, or creating and editing images (see [🧰 Bot Tools](https://github.com/etkecc/baibot/blob/main/docs/bot-tools.md)). To turn them off for all presets (for example, for models which don't support function calling), set `matrix_bot_baibot_config_agents_static_definitions_bot_tools: false`. Each preset also has its own `..._config_text_generation_bot_tools` variable. To turn off a single tool (like reading the room's recent messages), use access rules instead (see [🧰 Bot Tools / 🔒 Tool permissions](https://github.com/etkecc/baibot/blob/main/docs/bot-tools.md#-tool-permissions)).
 
 Before proceeding, we recommend reading the upstream documentation on [How to choose a provider](https://github.com/etkecc/baibot/blob/main/docs/providers.md#how-to-choose-a-provider) for a side-by-side of what each one can do. In short: we recommend [Venice](#venice), the most capable provider baibot supports and the only one that keeps no logs and trains on nothing. If you'd rather start with the most widely-used option, [OpenAI](#openai) is a solid, well-supported choice too.
 
@@ -210,6 +219,12 @@ matrix_bot_baibot_config_agents_static_definitions_anthropic_config_api_key: "YO
 # You can adjust it in the `matrix_bot_baibot_config_agents_static_definitions_prompt` variable,
 # or you can adjust it below only for the Anthropic agent.
 # matrix_bot_baibot_config_agents_static_definitions_anthropic_config_text_generation_prompt: "{{ matrix_bot_baibot_config_agents_static_definitions_prompt }}"
+
+# Uncomment below to enable Anthropic's provider tools.
+# These tools are disabled by default. Enabling them may incur additional costs.
+# See: https://github.com/etkecc/baibot/blob/main/docs/features.md#%EF%B8%8F-provider-tools
+# matrix_bot_baibot_config_agents_static_definitions_anthropic_config_text_generation_tools_web_search: true
+# matrix_bot_baibot_config_agents_static_definitions_anthropic_config_text_generation_tools_web_fetch: true
 ```
 
 If you'd like to use more than one model, take a look at the [Configuring additional agents (without a preset)](#configuring-additional-agents-without-a-preset) section below.
@@ -292,11 +307,11 @@ matrix_bot_baibot_config_agents_static_definitions_openai_config_api_key: "YOUR_
 # matrix_bot_baibot_config_agents_static_definitions_openai_config_text_generation_prompt: "{{ matrix_bot_baibot_config_agents_static_definitions_prompt }}"
 
 # If you'd like to use another text-generation agent, uncomment and adjust:
-# matrix_bot_baibot_config_agents_static_definitions_openai_config_text_generation_model_id: gpt-6.1-sol
+# matrix_bot_baibot_config_agents_static_definitions_openai_config_text_generation_model_id: gpt-6.2-sol
 
-# Uncomment below to enable OpenAI's built-in tools.
+# Uncomment below to enable OpenAI's provider tools.
 # These tools are disabled by default. Enabling them may incur additional costs.
-# See: https://github.com/etkecc/baibot/blob/61d18b2/docs/features.md#%EF%B8%8F-built-in-tools-openai-only
+# See: https://github.com/etkecc/baibot/blob/main/docs/features.md#%EF%B8%8F-provider-tools
 # matrix_bot_baibot_config_agents_static_definitions_openai_config_text_generation_tools_web_search: true
 # matrix_bot_baibot_config_agents_static_definitions_openai_config_text_generation_tools_code_interpreter: true
 
@@ -373,7 +388,7 @@ Because these are [statically](https://github.com/etkecc/baibot/blob/main/docs/c
 
 💡 To figure out what to put in the `config` section, refer to the [☁️ provider](https://github.com/etkecc/baibot/blob/main/docs/providers.md) page, which contains **sample configuration YAML for each provider**.
 
-As with any [🤖 agent](https://github.com/etkecc/baibot/blob/main/docs/agents.md), defining them means they exist. To actually make use of them, they need to be configured as handlers globally or in a specific room — see [Mixing & matching models](https://github.com/etkecc/baibot/blob/main/docs/features.md#mixing--matching-models).
+As with any [🤖 agent](https://github.com/etkecc/baibot/blob/main/docs/agents.md), defining them means they exist. To actually make use of them, they need to be configured as handlers globally or in a specific room — see [Mixing & matching models](https://github.com/etkecc/baibot/blob/main/docs/features.md#-mixing--matching-models).
 
 💡 You may also wish to use these new agents for [🤝 Configuring initial default handlers](#-configuring-initial-default-handlers).
 
@@ -391,13 +406,13 @@ baibot supports [various purposes](https://github.com/etkecc/baibot/blob/main/do
 
 - [🦻 speech-to-text](https://github.com/etkecc/baibot/blob/main/docs/features.md#-speech-to-text): turning your voice messages into text
 
-- [🗣️ text-to-speech](https://github.com/etkecc/baibot/blob/main/docs/features.md#-text-to-speech): turning bot or users text messages into voice messages
+- [🗣️ text-to-speech](https://github.com/etkecc/baibot/blob/main/docs/features.md#️-text-to-speech): turning bot or users text messages into voice messages
 
-- [🖌️ image-generation](https://github.com/etkecc/baibot/blob/main/docs/features.md#-image-generation): generating images based on instructions
+- [🖌️ image-generation](https://github.com/etkecc/baibot/blob/main/docs/features.md#image-generation): generating images based on instructions
 
 - ❓ catch-all: special purposes, indicating use as a fallback (when no specific handler is configured)
 
-[Mixing & matching models](https://github.com/etkecc/baibot/blob/main/docs/features.md#mixing--matching-models) is made possible by the bot's ability to have different [🤝 handlers](https://github.com/etkecc/baibot/blob/main/docs/configuration/handlers.md) configured for different purposes.
+[Mixing & matching models](https://github.com/etkecc/baibot/blob/main/docs/features.md#-mixing--matching-models) is made possible by the bot's ability to have different [🤝 handlers](https://github.com/etkecc/baibot/blob/main/docs/configuration/handlers.md) configured for different purposes.
 
 This configuration can be done as a global fallback, or per-room. Both of these [🛠️ configurations](https://github.com/etkecc/baibot/blob/main/docs/configuration/README.md) are managed at runtime (viat chat), but **the global configuration can have some initial defaults configured via Ansible**.
 
@@ -456,7 +471,7 @@ ansible-playbook -i inventory/hosts setup.yml --tags=setup-all,ensure-matrix-use
 
 To use the bot, invite it to any existing Matrix room (`/invite @baibot:example.com` where `example.com` is your base domain, not the `matrix.` domain).
 
-If you're an allowed bot [👥 user](https://github.com/etkecc/baibot/blob/main/docs/access.md#user) (see [👥 Initial users configuration](#-initial-users-configuration)), the bot will accept your invitation and join the room.
+If you're allowed to [👋 invite](https://github.com/etkecc/baibot/blob/main/docs/access.md#-joining-rooms) the bot (see [👥 Initial users configuration](#-initial-users-configuration)), it will accept your invitation and join the room.
 
 After joining, the bot will introduce itself and show information about the [✨ features](https://github.com/etkecc/baibot/blob/main/docs/features.md) that are enabled for it.
 
